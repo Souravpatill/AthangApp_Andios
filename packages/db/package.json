@@ -12,7 +12,8 @@
     "typecheck": "tsc --noEmit",
     "lint": "tsc --noEmit",
     "generate": "drizzle-kit generate",
-    "push": "drizzle-kit push"
+    "push": "drizzle-kit push",
+    "seed": "node --env-file=../../.env.local --experimental-strip-types src/seed.ts"
   },
   "dependencies": {
     "drizzle-orm": "^0.38.3",
