@@ -182,6 +182,38 @@ export const subscriptionOverrideSchema = z.object({
   overrideQuantity: z.number().int().min(0).max(50),
 });
 
+export const orderIssueReasonSchema = z.enum([
+  "gate_closed",
+  "customer_unreachable",
+  "out_of_stock",
+]);
+
+export const generateOrdersSchema = z.object({
+  date: dateStringSchema.optional(),
+});
+
+export const updateOrderStatusSchema = z
+  .object({
+    status: z.enum(["delivered", "not_delivered"]),
+    failureReason: orderIssueReasonSchema.optional(),
+    proofImageUrl: z
+      .string()
+      .trim()
+      .url("Invalid photo URL")
+      .max(2000)
+      .refine((u) => u.startsWith("https://"), "Photo URL must use https://")
+      .optional(),
+  })
+  .superRefine((data, ctx) => {
+    if (data.status === "not_delivered" && !data.failureReason) {
+      ctx.addIssue({
+        code: z.ZodIssueCode.custom,
+        path: ["failureReason"],
+        message: "Select a reason when marking an order as not delivered",
+      });
+    }
+  });
+
 export type AddressInput = z.infer<typeof addressInputSchema>;
 export type UpdateMeInput = z.infer<typeof updateMeSchema>;
 export type CreateSubscriptionInput = z.infer<typeof createSubscriptionSchema>;
@@ -189,4 +221,7 @@ export type UpdateSubscriptionInput = z.infer<typeof updateSubscriptionSchema>;
 export type SubscriptionOverrideInput = z.infer<
   typeof subscriptionOverrideSchema
 >;
+export type OrderIssueReason = z.infer<typeof orderIssueReasonSchema>;
+export type GenerateOrdersInput = z.infer<typeof generateOrdersSchema>;
+export type UpdateOrderStatusInput = z.infer<typeof updateOrderStatusSchema>;
 export type UserRole = "customer" | "admin";
