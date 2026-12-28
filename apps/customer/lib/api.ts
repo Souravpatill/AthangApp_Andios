@@ -1,4 +1,12 @@
-import type { UpdateMeInput, UserRole } from "@athang/shared";
+import type {
+  CreateSubscriptionInput,
+  SubscriptionFrequency,
+  SubscriptionOverrideInput,
+  SubscriptionStatus,
+  UpdateMeInput,
+  UpdateSubscriptionInput,
+  UserRole,
+} from "@athang/shared";
 import Constants from "expo-constants";
 import { supabase } from "./supabase";
 
@@ -63,6 +71,73 @@ export interface ServiceabilityResponse {
   pincode: string;
   serviceable: boolean;
   zones: ServiceabilityZone[];
+}
+
+export type ProductCategory = "milk" | "ghee" | "butter";
+
+export interface ProductItem {
+  id: string;
+  name: string;
+  category: ProductCategory;
+  unitLabel: string;
+  price: string;
+  isSubscriptionEligible: boolean;
+  inStock: boolean;
+}
+
+export interface ProductsResponse {
+  products: ProductItem[];
+}
+
+export interface SubscriptionItem {
+  id: string;
+  userId: string;
+  productId: string;
+  addressId: string;
+  quantity: number;
+  frequency: SubscriptionFrequency;
+  customDays: number[] | null;
+  status: SubscriptionStatus;
+  pauseFrom: string | null;
+  pauseTo: string | null;
+  startDate: string;
+  product: {
+    id: string;
+    name: string;
+    category: ProductCategory;
+    unitLabel: string;
+    price: string;
+    inStock: boolean;
+  };
+  address: {
+    id: string;
+    societyName: string;
+    wing: string | null;
+    flatNo: string;
+    zoneName: string;
+    pincode: string;
+  };
+}
+
+export interface SubscriptionOverrideItem {
+  id: string;
+  subscriptionId: string;
+  deliveryDate: string;
+  overrideQuantity: number;
+}
+
+export interface CutoffInfo {
+  serverTimeIST: string;
+  todayDate: string;
+  tomorrowDate: string;
+  isTomorrowEditable: boolean;
+  earliestEditableDate: string;
+}
+
+export interface SubscriptionsResponse {
+  subscriptions: SubscriptionItem[];
+  overrides: SubscriptionOverrideItem[];
+  cutoff: CutoffInfo;
 }
 
 async function apiFetch<T>(
@@ -143,6 +218,62 @@ export function checkServiceability(
     {
       method: "GET",
       requireAuth: false,
+    }
+  );
+}
+
+export function fetchProducts(): Promise<ProductsResponse> {
+  return apiFetch<ProductsResponse>("/api/products", {
+    method: "GET",
+    requireAuth: false,
+  });
+}
+
+export function fetchSubscriptions(
+  includeCancelled = false
+): Promise<SubscriptionsResponse> {
+  const suffix = includeCancelled ? "?includeCancelled=true" : "";
+  return apiFetch<SubscriptionsResponse>(`/api/subscriptions${suffix}`, {
+    method: "GET",
+  });
+}
+
+export function createSubscription(
+  payload: CreateSubscriptionInput
+): Promise<{ subscription: unknown }> {
+  return apiFetch<{ subscription: unknown }>("/api/subscriptions", {
+    method: "POST",
+    body: JSON.stringify(payload),
+  });
+}
+
+export function updateSubscription(
+  id: string,
+  payload: UpdateSubscriptionInput
+): Promise<{ subscription: unknown }> {
+  return apiFetch<{ subscription: unknown }>(`/api/subscriptions/${id}`, {
+    method: "PATCH",
+    body: JSON.stringify(payload),
+  });
+}
+
+export function cancelSubscription(
+  id: string
+): Promise<{ subscription: unknown }> {
+  return apiFetch<{ subscription: unknown }>(`/api/subscriptions/${id}`, {
+    method: "DELETE",
+  });
+}
+
+export function upsertSubscriptionOverride(
+  subscriptionId: string,
+  payload: SubscriptionOverrideInput
+): Promise<{ override: SubscriptionOverrideItem }> {
+  return apiFetch<{ override: SubscriptionOverrideItem }>(
+    `/api/subscriptions/${subscriptionId}/override`,
+    {
+      method: "PUT",
+      body: JSON.stringify(payload),
     }
   );
 }

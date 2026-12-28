@@ -124,9 +124,11 @@ export async function PATCH(request: Request, context: RouteContext) {
     }
 
     const earliestEditableDate = getEarliestEditableDateIST(new Date());
+
     if (
       data.pauseFrom !== undefined &&
       data.pauseFrom !== null &&
+      data.pauseFrom !== existing.pauseFrom &&
       data.pauseFrom < earliestEditableDate
     ) {
       return withCors(
@@ -134,6 +136,39 @@ export async function PATCH(request: Request, context: RouteContext) {
         NextResponse.json(
           {
             error: `10:00 PM IST cutoff applies. Vacation pause cannot start before ${earliestEditableDate}.`,
+          },
+          { status: 409 }
+        )
+      );
+    }
+
+    if (
+      data.pauseTo !== undefined &&
+      data.pauseTo !== null &&
+      data.pauseTo !== existing.pauseTo &&
+      data.pauseTo < earliestEditableDate
+    ) {
+      return withCors(
+        request,
+        NextResponse.json(
+          {
+            error: `10:00 PM IST cutoff applies. Vacation pause cannot end before ${earliestEditableDate}.`,
+          },
+          { status: 409 }
+        )
+      );
+    }
+
+    if (
+      data.pauseFrom === null &&
+      existing.pauseFrom !== null &&
+      existing.pauseFrom < earliestEditableDate
+    ) {
+      return withCors(
+        request,
+        NextResponse.json(
+          {
+            error: `10:00 PM IST cutoff applies. Active mid-vacation pause cannot be cleared retroactively; end it on or after ${earliestEditableDate}.`,
           },
           { status: 409 }
         )

@@ -4,5 +4,5 @@
     "jsx": "react-native",
     "lib": ["ES2022", "DOM"]
   },
-  "include": ["app/**/*.ts", "app/**/*.tsx", "lib/**/*.ts", "lib/**/*.tsx", "nativewind-env.d.ts"]
+  "include": ["app/**/*.ts", "app/**/*.tsx", "components/**/*.ts", "components/**/*.tsx", "lib/**/*.ts", "lib/**/*.tsx", "nativewind-env.d.ts"]
 }
