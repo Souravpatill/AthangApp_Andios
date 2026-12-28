@@ -1,6 +1,9 @@
 import { z } from "zod";
+import { isValidCalendarDate } from "./ist";
 
-export const IST_TIMEZONE = "Asia/Kolkata" as const;
+export * from "./ist";
+
+export const uuidSchema = z.string().uuid("Invalid ID format");
 
 export const indianPhoneSchema = z
   .string()
@@ -11,6 +14,11 @@ export const pincodeSchema = z
   .string()
   .trim()
   .regex(/^[1-9]\d{5}$/, "Enter a valid 6-digit Indian pincode");
+
+export const dateStringSchema = z
+  .string()
+  .trim()
+  .refine(isValidCalendarDate, "Enter a valid calendar date (YYYY-MM-DD)");
 
 export const addressInputSchema = z.object({
   pincode: pincodeSchema,
@@ -52,6 +60,133 @@ export const updateMeSchema = z
     { message: "Provide at least one field to update" }
   );
 
+export const subscriptionFrequencySchema = z.enum([
+  "daily",
+  "alternate",
+  "weekdays",
+  "weekends",
+  "custom",
+]);
+
+export const subscriptionStatusSchema = z.enum([
+  "active",
+  "paused",
+  "cancelled",
+]);
+
+/**
+ * 0 = Sunday ... 6 = Saturday
+ */
+export const customDaysSchema = z
+  .array(z.number().int().min(0).max(6))
+  .min(1, "Select at least one delivery day")
+  .max(7, "At most 7 days can be selected")
+  .refine((days) => new Set(days).size === days.length, {
+    message: "Duplicate delivery days are not allowed",
+  });
+
+export const createSubscriptionSchema = z
+  .object({
+    productId: uuidSchema,
+    addressId: uuidSchema,
+    quantity: z.number().int().min(1).max(50).default(1),
+    frequency: subscriptionFrequencySchema,
+    customDays: customDaysSchema.nullable().optional(),
+    startDate: dateStringSchema.optional(),
+  })
+  .superRefine((data, ctx) => {
+    if (
+      data.frequency === "custom" &&
+      (!data.customDays || data.customDays.length === 0)
+    ) {
+      ctx.addIssue({
+        code: z.ZodIssueCode.custom,
+        path: ["customDays"],
+        message: "Select at least one day for a custom delivery schedule",
+      });
+    }
+  });
+
+export const updateSubscriptionSchema = z
+  .object({
+    quantity: z.number().int().min(1).max(50).optional(),
+    frequency: subscriptionFrequencySchema.optional(),
+    customDays: customDaysSchema.nullable().optional(),
+    status: subscriptionStatusSchema.optional(),
+    pauseFrom: dateStringSchema.nullable().optional(),
+    pauseTo: dateStringSchema.nullable().optional(),
+  })
+  .refine(
+    (data) =>
+      data.quantity !== undefined ||
+      data.frequency !== undefined ||
+      data.customDays !== undefined ||
+      data.status !== undefined ||
+      data.pauseFrom !== undefined ||
+      data.pauseTo !== undefined,
+    { message: "Provide at least one field to update" }
+  )
+  .superRefine((data, ctx) => {
+    if (
+      data.frequency === "custom" &&
+      data.customDays !== undefined &&
+      (!data.customDays || data.customDays.length === 0)
+    ) {
+      ctx.addIssue({
+        code: z.ZodIssueCode.custom,
+        path: ["customDays"],
+        message: "Select at least one day for a custom delivery schedule",
+      });
+    }
+
+    const hasFrom = data.pauseFrom !== undefined;
+    const hasTo = data.pauseTo !== undefined;
+    if (hasFrom !== hasTo) {
+      ctx.addIssue({
+        code: z.ZodIssueCode.custom,
+        path: [hasFrom ? "pauseTo" : "pauseFrom"],
+        message: "Provide both pauseFrom and pauseTo, or set both to null",
+      });
+      return;
+    }
+
+    if (data.pauseFrom === null && data.pauseTo !== null) {
+      ctx.addIssue({
+        code: z.ZodIssueCode.custom,
+        path: ["pauseTo"],
+        message: "Both pauseFrom and pauseTo must be null to clear pause dates",
+      });
+      return;
+    }
+
+    if (data.pauseTo === null && data.pauseFrom !== null) {
+      ctx.addIssue({
+        code: z.ZodIssueCode.custom,
+        path: ["pauseFrom"],
+        message: "Both pauseFrom and pauseTo must be null to clear pause dates",
+      });
+      return;
+    }
+
+    if (data.pauseFrom && data.pauseTo && data.pauseFrom > data.pauseTo) {
+      ctx.addIssue({
+        code: z.ZodIssueCode.custom,
+        path: ["pauseTo"],
+        message: "pauseTo must be on or after pauseFrom",
+      });
+    }
+  });
+
+export const subscriptionOverrideSchema = z.object({
+  deliveryDate: dateStringSchema,
+  overrideQuantity: z.number().int().min(0).max(50),
+});
+
 export type AddressInput = z.infer<typeof addressInputSchema>;
 export type UpdateMeInput = z.infer<typeof updateMeSchema>;
+export type CreateSubscriptionInput = z.infer<typeof createSubscriptionSchema>;
+export type UpdateSubscriptionInput = z.infer<typeof updateSubscriptionSchema>;
+export type SubscriptionOverrideInput = z.infer<
+  typeof subscriptionOverrideSchema
+>;
 export type UserRole = "customer" | "admin";
