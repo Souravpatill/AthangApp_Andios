@@ -1,4 +1,6 @@
+import * as Linking from "expo-linking";
 import { Redirect, router } from "expo-router";
+import * as WebBrowser from "expo-web-browser";
 import { AlertCircle, ArrowRight, Mail, ShieldCheck } from "lucide-react-native";
 import { useEffect, useState } from "react";
 import {
@@ -14,6 +16,8 @@ import {
 import { SafeAreaView } from "react-native-safe-area-context";
 import { useAuth } from "../lib/auth-context";
 import { isSupabaseConfigured, supabase } from "../lib/supabase";
+
+WebBrowser.maybeCompleteAuthSession();
 
 const RESEND_COOLDOWN_SECONDS = 30;
 
@@ -140,6 +144,105 @@ export default function LoginScreen() {
     }
   }
 
+  async function handleGoogleSignIn() {
+    if (submitting) return;
+    if (!isSupabaseConfigured) {
+      setErrorMsg(
+        "Supabase is not configured. Check EXPO_PUBLIC_SUPABASE_URL and EXPO_PUBLIC_SUPABASE_ANON_KEY."
+      );
+      return;
+    }
+
+    setSubmitting(true);
+    setErrorMsg(null);
+
+    try {
+      if (Platform.OS === "web") {
+        const redirectTo =
+          typeof window !== "undefined" ? window.location.origin : undefined;
+        const { error } = await supabase.auth.signInWithOAuth({
+          provider: "google",
+          options: { redirectTo },
+        });
+        if (error) {
+          setErrorMsg(error.message);
+          setSubmitting(false);
+        }
+        return;
+      }
+
+      const redirectUrl = Linking.createURL("login");
+      const { data, error } = await supabase.auth.signInWithOAuth({
+        provider: "google",
+        options: {
+          redirectTo: redirectUrl,
+          skipBrowserRedirect: true,
+        },
+      });
+
+      if (error || !data?.url) {
+        setErrorMsg(error?.message ?? "Unable to start Google sign-in.");
+        setSubmitting(false);
+        return;
+      }
+
+      const authResult = await WebBrowser.openAuthSessionAsync(
+        data.url,
+        redirectUrl
+      );
+
+      if (authResult.type !== "success" || !authResult.url) {
+        setSubmitting(false);
+        return;
+      }
+
+      const parsedUrl = new URL(authResult.url);
+      const code = parsedUrl.searchParams.get("code");
+
+      if (code) {
+        const { error: exchangeErr } =
+          await supabase.auth.exchangeCodeForSession(code);
+        if (exchangeErr) {
+          setErrorMsg(exchangeErr.message);
+          setSubmitting(false);
+          return;
+        }
+      } else {
+        const hashPart = authResult.url.split("#")[1] ?? "";
+        const hashParams = new URLSearchParams(hashPart);
+        const accessToken = hashParams.get("access_token");
+        const refreshToken = hashParams.get("refresh_token");
+
+        if (!accessToken || !refreshToken) {
+          setErrorMsg("Google sign-in did not return a valid session.");
+          setSubmitting(false);
+          return;
+        }
+
+        const { error: sessionErr } = await supabase.auth.setSession({
+          access_token: accessToken,
+          refresh_token: refreshToken,
+        });
+        if (sessionErr) {
+          setErrorMsg(sessionErr.message);
+          setSubmitting(false);
+          return;
+        }
+      }
+
+      const me = await refreshProfile();
+      if (me?.user.phone && me?.defaultAddress?.id) {
+        router.replace("/");
+      } else {
+        router.replace("/onboarding");
+      }
+    } catch {
+      setErrorMsg("Google sign-in failed. Please try again.");
+    } finally {
+      setSubmitting(false);
+    }
+  }
+
   return (
     <SafeAreaView className="flex-1 bg-background">
       <KeyboardAvoidingView
@@ -227,6 +330,24 @@ export default function LoginScreen() {
                         <ArrowRight size={18} color="#FFFFFF" strokeWidth={1.75} />
                       </>
                     )}
+                  </Pressable>
+
+                  <View className="flex-row items-center my-4">
+                    <View className="h-[1px] flex-1 bg-border" />
+                    <Text className="font-sans-medium text-[11px] uppercase tracking-wider text-muted-foreground mx-3">
+                      or
+                    </Text>
+                    <View className="h-[1px] flex-1 bg-border" />
+                  </View>
+
+                  <Pressable
+                    onPress={() => void handleGoogleSignIn()}
+                    disabled={submitting}
+                    className="min-h-[48px] rounded-md border border-border bg-background flex-row items-center justify-center px-5"
+                  >
+                    <Text className="font-sans-semibold text-sm text-foreground">
+                      Continue with Google
+                    </Text>
                   </Pressable>
                 </View>
               ) : (

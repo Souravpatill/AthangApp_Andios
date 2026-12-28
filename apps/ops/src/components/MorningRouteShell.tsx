@@ -22,7 +22,9 @@ import {
 } from "lucide-react";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { createBrowserSupabaseClient } from "@/lib/supabase/browser";
+import { CustomersTab } from "./CustomersTab";
 import { IssueBottomSheet } from "./IssueBottomSheet";
+import { ProductionTab } from "./ProductionTab";
 
 interface OrderItemRow {
   id: string;
@@ -711,18 +713,18 @@ export function MorningRouteShell({ ownerName }: { ownerName: string }) {
             </div>
           )}
         </main>
+      ) : activeTab === "production" ? (
+        <ProductionTab />
+      ) : activeTab === "customers" ? (
+        <CustomersTab />
       ) : (
         <main className="flex-1 px-5 pt-6">
           <div className="bg-card border border-border rounded-xl p-6 text-center">
             <h2 className="font-serif text-xl text-foreground mb-1.5 capitalize">
-              {activeTab} — Phase 2
+              Analytics — Phase 2
             </h2>
             <p className="text-xs text-muted-foreground leading-relaxed">
-              {activeTab === "production"
-                ? "Nightly 10:00 PM bottling totals & crate prep views arrive in Phase 2."
-                : activeTab === "customers"
-                  ? "Customer directory, manual cash/UPI ledger credits & passbook entries arrive in Phase 2."
-                  : "Monthly liter volume, retention & delivery SLA analytics arrive in Phase 2."}
+              Monthly liter volume, retention & delivery SLA analytics arrive in Phase 2.
             </p>
           </div>
         </main>

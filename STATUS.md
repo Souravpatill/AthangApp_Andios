@@ -1,7 +1,7 @@
 # STATUS.md — Live Project Handoff
 
-**Last Updated:** 2026-12-28
-**Current Phase:** Phase 1 — Core Auth, Shared Schemas & Onboarding APIs
+**Last Updated:** 2026-12-29
+**Current Phase:** Phase 1 Complete — Ready for Staging/Vercel Deploy & Owner UAT
 
 ## Completed
 - [x] Finalized SRS, free-tier architecture, brand design tokens, and monorepo blueprint.
@@ -18,6 +18,7 @@
 - [x] Phase 1 Step 5: Implemented idempotent order generation (`apps/ops/src/lib/order-generator.ts` with integer paise arithmetic), `orderIssueReasonSchema` / `generateOrdersSchema` / `updateOrderStatusSchema` in `@athang/shared`, `POST /api/cron/generate-orders` (SHA-256 + `timingSafeEqual` `CRON_SECRET`), `POST /api/admin/orders/generate`, `GET /api/admin/orders` (natural-sorted route stops + `loadSummary` + status counts), `PATCH /api/admin/orders/[id]/status` (row lock + atomic single-charge `wallet_transactions` debit), and 8 Vitest order/ledger tests (28/28 total tests passing; verified `pnpm -r typecheck` & `pnpm -r lint`).
 - [x] Phase 1 Step 6: Implemented `apps/ops` Owner Morning Route PWA (`src/lib/supabase/browser.ts`, `src/middleware.ts`, `src/app/login/page.tsx`, `src/app/auth/callback/route.ts`, `src/app/page.tsx` server guard, `MorningRouteShell.tsx`, `IssueBottomSheet.tsx`, `manifest.ts` with `192×192` / `512×512` / maskable PNG icons, `POST /api/admin/orders/upload-proof` returning signed URLs from private `delivery-proofs` Supabase bucket, isolated pnpm `node_modules` in `.npmrc` + single `@athang/db` `drizzle-orm` re-exports). Verified `pnpm --filter ops build`, `pnpm --filter customer exec expo export -p web`, `pnpm -r typecheck`, `pnpm -r lint`, and 34/34 Vitest tests.
 - [x] Phase 1 Step 7 (Deploy Prep): Created private `delivery-proofs` Supabase Storage bucket (`public: false`, 4 MB limit, JPEG/PNG/WebP, default-deny RLS) and documented the `16:35 UTC` (`22:05 IST`) `pg_cron` + `pg_net` Vault SQL in `docs/vercel-deploy.md` (deferred live scheduling until Vercel deploy).
+- [x] Phase 1 Step 8 (Production, Customers, Live Passbook & Google Sign-In): Implemented `GET /api/admin/customers`, `POST /api/admin/ledger/credit` (idempotent paise-validated manual Cash/UPI credits), `GET /api/me/transactions` (strictly `dbUser.id`-scoped), `ProductionTab.tsx` (milk-only liters + zone breakdown), `CustomersTab.tsx` (modal-scoped `idempotencyKey`), live `apps/customer/app/passbook.tsx`, Google Sign-In (`ADR-02`) on both `apps/ops` (`/auth/callback` with safe `?next=` + `x-forwarded-host`) and `apps/customer` (`expo-web-browser` + `expo-linking` + web `redirectTo`), and 5 Vitest ledger/scoping tests (39/39 total tests, `next build`, `expo export -p web`, `typecheck`, and `lint` all passing).
 
 ## In Progress
 - [ ] Phase 1: Core Auth, Shared Schemas & UI Screens (applying the 4 Stitch adjustments: remove duplicate `6:00 AM` on Customer Home card, expand M–S day chips on Custom Days tap, wrap Onboarding in `KeyboardAvoidingView`, and wire Owner Route Issue button to a 3-reason bottom sheet).

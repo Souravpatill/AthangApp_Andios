@@ -214,6 +214,31 @@ export const updateOrderStatusSchema = z
     }
   });
 
+export const manualLedgerCreditSchema = z.object({
+  userId: uuidSchema,
+  amount: z
+    .union([z.number(), z.string()])
+    .transform((val) =>
+      typeof val === "number" ? val.toFixed(2) : val.trim()
+    )
+    .refine(
+      (s) => /^\d+(\.\d{1,2})?$/.test(s),
+      "Enter a valid amount with at most 2 decimal places"
+    )
+    .refine((s) => {
+      const [r = "0", p = ""] = s.split(".");
+      const paise = Number(r) * 100 + Number(p.padEnd(2, "0").slice(0, 2));
+      return paise > 0 && paise <= 100_000 * 100;
+    }, "Amount must be between ₹0.01 and ₹1,00,000.00")
+    .transform((s) => {
+      const [r = "0", p = ""] = s.split(".");
+      return `${Number(r)}.${p.padEnd(2, "0").slice(0, 2)}`;
+    }),
+  idempotencyKey: uuidSchema,
+  paymentRef: z.string().trim().max(160, "Payment reference is too long").optional(),
+  note: z.string().trim().max(500, "Note is too long").optional(),
+});
+
 export type AddressInput = z.infer<typeof addressInputSchema>;
 export type UpdateMeInput = z.infer<typeof updateMeSchema>;
 export type CreateSubscriptionInput = z.infer<typeof createSubscriptionSchema>;
@@ -224,4 +249,5 @@ export type SubscriptionOverrideInput = z.infer<
 export type OrderIssueReason = z.infer<typeof orderIssueReasonSchema>;
 export type GenerateOrdersInput = z.infer<typeof generateOrdersSchema>;
 export type UpdateOrderStatusInput = z.infer<typeof updateOrderStatusSchema>;
+export type ManualLedgerCreditInput = z.infer<typeof manualLedgerCreditSchema>;
 export type UserRole = "customer" | "admin";

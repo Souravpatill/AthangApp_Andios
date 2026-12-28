@@ -140,6 +140,27 @@ export interface SubscriptionsResponse {
   cutoff: CutoffInfo;
 }
 
+export type WalletTxType =
+  | "credit_manual"
+  | "debit_delivery"
+  | "refund"
+  | "credit_razorpay";
+
+export interface WalletTransactionItem {
+  id: string;
+  orderId: string | null;
+  type: WalletTxType;
+  amount: string;
+  paymentRef: string | null;
+  note: string | null;
+  createdAt: string;
+}
+
+export interface TransactionsResponse {
+  walletBalance: string;
+  transactions: WalletTransactionItem[];
+}
+
 async function apiFetch<T>(
   path: string,
   options: RequestInit & { requireAuth?: boolean } = {}
@@ -275,5 +296,14 @@ export function upsertSubscriptionOverride(
       method: "PUT",
       body: JSON.stringify(payload),
     }
+  );
+}
+
+export function fetchMyTransactions(
+  limit = 50
+): Promise<TransactionsResponse> {
+  return apiFetch<TransactionsResponse>(
+    `/api/me/transactions?limit=${encodeURIComponent(String(limit))}`,
+    { method: "GET" }
   );
 }

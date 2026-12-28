@@ -156,6 +156,29 @@ export default function OpsLoginPage() {
     setStep("email");
   }
 
+  async function handleGoogleSignIn() {
+    if (submitting) return;
+    setSubmitting(true);
+    setErrorMsg(null);
+
+    try {
+      const supabase = createBrowserSupabaseClient();
+      const { error } = await supabase.auth.signInWithOAuth({
+        provider: "google",
+        options: {
+          redirectTo: `${window.location.origin}/auth/callback`,
+        },
+      });
+      if (error) {
+        setErrorMsg(error.message);
+        setSubmitting(false);
+      }
+    } catch {
+      setErrorMsg("Unable to start Google sign-in. Please try again.");
+      setSubmitting(false);
+    }
+  }
+
   return (
     <main className="min-h-screen bg-background flex items-center justify-center px-5 py-8">
       <div className="w-full max-w-sm">
@@ -244,6 +267,23 @@ export default function OpsLoginPage() {
                         <ArrowRight className="w-4 h-4" strokeWidth={1.75} />
                       </>
                     )}
+                  </button>
+
+                  <div className="flex items-center gap-3 my-4">
+                    <div className="h-[1px] flex-1 bg-border" />
+                    <span className="text-[11px] font-medium uppercase tracking-wider text-muted-foreground">
+                      or
+                    </span>
+                    <div className="h-[1px] flex-1 bg-border" />
+                  </div>
+
+                  <button
+                    type="button"
+                    disabled={submitting}
+                    onClick={() => void handleGoogleSignIn()}
+                    className="w-full min-h-[48px] rounded-md border border-border bg-background text-foreground font-semibold text-sm flex items-center justify-center gap-2 hover:border-primary disabled:opacity-60"
+                  >
+                    Continue with Google
                   </button>
                 </form>
               ) : (
