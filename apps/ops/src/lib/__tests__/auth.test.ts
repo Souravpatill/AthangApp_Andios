@@ -25,6 +25,7 @@ vi.mock("@/lib/supabase/server", () => ({
 }));
 
 vi.mock("@athang/db", () => ({
+  eq: vi.fn(),
   users: { id: "users.id" },
   db: {
     insert: vi.fn(() => ({

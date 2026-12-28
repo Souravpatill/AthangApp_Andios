@@ -1,6 +1,5 @@
 import { NextResponse } from "next/server";
-import { asc } from "drizzle-orm";
-import { db, products } from "@athang/db";
+import { asc, db, products } from "@athang/db";
 import { handleCorsOptions, withCors } from "@/lib/cors";
 
 export function OPTIONS(request: Request) {

@@ -1,6 +1,5 @@
 import { NextResponse } from "next/server";
-import { eq, sql } from "drizzle-orm";
-import { db, orders, users, walletTransactions } from "@athang/db";
+import { db, eq, orders, sql, users, walletTransactions } from "@athang/db";
 import { updateOrderStatusSchema, uuidSchema } from "@athang/shared";
 import { authErrorResponse, requireAdmin } from "@/lib/auth";
 import { handleCorsOptions, withCors } from "@/lib/cors";
@@ -77,6 +76,14 @@ export async function PATCH(request: Request, context: RouteContext) {
 
       if (existing.status === "delivered") {
         if (targetStatus === "delivered") {
+          if (proofImageUrl && !existing.proofImageUrl) {
+            const [updated] = await tx
+              .update(orders)
+              .set({ proofImageUrl })
+              .where(eq(orders.id, existing.id))
+              .returning();
+            return updated;
+          }
           return existing;
         }
         throw new ConflictError(

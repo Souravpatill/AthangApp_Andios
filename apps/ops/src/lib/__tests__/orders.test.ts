@@ -52,6 +52,11 @@ vi.mock("@athang/db", () => {
   const productsTable = { id: "products.id", price: "products.price", inStock: "products.in_stock" };
 
   return {
+    and: vi.fn(),
+    eq: vi.fn(),
+    inArray: vi.fn(),
+    ne: vi.fn(),
+    sql: vi.fn(() => "sql"),
     orders: ordersTable,
     orderItems: orderItemsTable,
     walletTransactions: walletTransactionsTable,

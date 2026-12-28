@@ -1,3 +1,4 @@
+import type { Metadata, Viewport } from "next";
 import type { ReactNode } from "react";
 import { Great_Vibes, Inter, Playfair_Display } from "next/font/google";
 import "./globals.css";
@@ -22,9 +23,24 @@ const greatVibes = Great_Vibes({
   display: "swap",
 });
 
-export const metadata = {
+export const metadata: Metadata = {
   title: "Athang Dairy Farm — Ops",
   description: "Owner & Delivery Operations PWA",
+  icons: {
+    icon: "/icons/icon-192.png",
+    apple: "/icons/icon-192.png",
+  },
+  appleWebApp: {
+    capable: true,
+    statusBarStyle: "default",
+    title: "Athang Ops",
+  },
+};
+
+export const viewport: Viewport = {
+  themeColor: "#1B4332",
+  width: "device-width",
+  initialScale: 1,
 };
 
 export default function RootLayout({ children }: { children: ReactNode }) {

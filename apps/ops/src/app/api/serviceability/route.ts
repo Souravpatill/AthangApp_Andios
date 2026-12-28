@@ -1,6 +1,5 @@
 import { NextResponse } from "next/server";
-import { and, asc, eq } from "drizzle-orm";
-import { db, deliveryZones } from "@athang/db";
+import { and, asc, db, deliveryZones, eq } from "@athang/db";
 import { pincodeSchema } from "@athang/shared";
 import { handleCorsOptions, withCors } from "@/lib/cors";
 

@@ -1,7 +1,6 @@
 import { NextResponse } from "next/server";
 import type { User as SupabaseAuthUser } from "@supabase/supabase-js";
-import { eq } from "drizzle-orm";
-import { db, users } from "@athang/db";
+import { db, eq, users } from "@athang/db";
 import {
   createBearerSupabaseClient,
   createCookieSupabaseClient,

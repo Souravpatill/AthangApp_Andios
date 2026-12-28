@@ -16,6 +16,8 @@
 - [x] Phase 1 Step 3: Implemented pure IST (`+05:30`) cutoff & schedule engine in `@athang/shared` (`packages/shared/src/ist.ts`), subscription/override Zod schemas, `GET/POST /api/subscriptions`, `PATCH/DELETE /api/subscriptions/[id]`, `PUT /api/subscriptions/[id]/override`, and 14 deterministic Vitest cutoff/schedule tests (20/20 total tests passing; verified `pnpm -r typecheck` & `pnpm -r lint`).
 - [x] Phase 1 Step 4: Implemented Customer App navigation shell & core screens (`(tabs)/_layout.tsx`, Home `(tabs)/index.tsx` with 7-day strip + IST greeting + override stepper, My Milk Plan `(tabs)/plan.tsx` with expandable `S M T W T F S` custom days + `WebSafeDatePickerModal`, Shop `(tabs)/shop.tsx`, Product Detail `product/[category].tsx`, Account `(tabs)/account.tsx`, Passbook `passbook.tsx`), removed duplicate root `app/index.tsx`, and refined mid-vacation `pauseTo` extension / locked-date pause guards in `PATCH /api/subscriptions/[id]` (verified `expo export -p web`, `pnpm -r typecheck`, `pnpm -r lint`, and `pnpm --filter ops test`).
 - [x] Phase 1 Step 5: Implemented idempotent order generation (`apps/ops/src/lib/order-generator.ts` with integer paise arithmetic), `orderIssueReasonSchema` / `generateOrdersSchema` / `updateOrderStatusSchema` in `@athang/shared`, `POST /api/cron/generate-orders` (SHA-256 + `timingSafeEqual` `CRON_SECRET`), `POST /api/admin/orders/generate`, `GET /api/admin/orders` (natural-sorted route stops + `loadSummary` + status counts), `PATCH /api/admin/orders/[id]/status` (row lock + atomic single-charge `wallet_transactions` debit), and 8 Vitest order/ledger tests (28/28 total tests passing; verified `pnpm -r typecheck` & `pnpm -r lint`).
+- [x] Phase 1 Step 6: Implemented `apps/ops` Owner Morning Route PWA (`src/lib/supabase/browser.ts`, `src/middleware.ts`, `src/app/login/page.tsx`, `src/app/auth/callback/route.ts`, `src/app/page.tsx` server guard, `MorningRouteShell.tsx`, `IssueBottomSheet.tsx`, `manifest.ts` with `192×192` / `512×512` / maskable PNG icons, `POST /api/admin/orders/upload-proof` returning signed URLs from private `delivery-proofs` Supabase bucket, isolated pnpm `node_modules` in `.npmrc` + single `@athang/db` `drizzle-orm` re-exports). Verified `pnpm --filter ops build`, `pnpm --filter customer exec expo export -p web`, `pnpm -r typecheck`, `pnpm -r lint`, and 34/34 Vitest tests.
+- [x] Phase 1 Step 7 (Deploy Prep): Created private `delivery-proofs` Supabase Storage bucket (`public: false`, 4 MB limit, JPEG/PNG/WebP, default-deny RLS) and documented the `16:35 UTC` (`22:05 IST`) `pg_cron` + `pg_net` Vault SQL in `docs/vercel-deploy.md` (deferred live scheduling until Vercel deploy).
 
 ## In Progress
 - [ ] Phase 1: Core Auth, Shared Schemas & UI Screens (applying the 4 Stitch adjustments: remove duplicate `6:00 AM` on Customer Home card, expand M–S day chips on Custom Days tap, wrap Onboarding in `KeyboardAvoidingView`, and wire Owner Route Issue button to a 3-reason bottom sheet).
@@ -26,7 +28,7 @@
 - [ ] Exact INR pricing for A2 Milk (500ml/1L), A2 Desi Ghee, and A2 White Butter.
 
 ## Known Bugs / Tech Debt
-- None.
+- None. (Run `docs/vercel-deploy.md` `pg_cron` SQL after deploying `apps/ops` to Vercel.)
 
 ## Next Session Starter Prompt
 > "Read AGENTS.md, DESIGN.md, and STATUS.md. Let's execute Phase 0 Step 4: propose the Tailwind/NativeWind design tokens and font setup in apps/ops and apps/customer for approval."
