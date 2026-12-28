@@ -1,19 +1,47 @@
-# Athang Ops — Vercel & `pg_cron` Deployment Guide
+# Athang Dairy Farm — Vercel, Supabase & `pg_cron` Deployment Guide
 
-## 1. Vercel Deployment (`apps/ops`)
-- **Root Directory:** `.` (monorepo root) or `apps/ops` with pnpm workspace install (`pnpm install`).
+## 1. Vercel Project 1: Owner Ops PWA & Shared API (`apps/ops`)
+- **Root Directory:** `.` (monorepo root) or `apps/ops` (with `pnpm install` from root)
 - **Build Command:** `pnpm --filter ops build`
 - **Required Environment Variables:**
-  - `DATABASE_URL` (Supabase PgBouncer transaction pooler URI, port `6543` with `?pgbouncer=true` or session pooler)
+  - `DATABASE_URL` (Supabase PgBouncer transaction pooler URI, port `6543`)
   - `NEXT_PUBLIC_SUPABASE_URL`
   - `NEXT_PUBLIC_SUPABASE_ANON_KEY`
   - `SUPABASE_SERVICE_ROLE_KEY`
   - `CRON_SECRET` (high-entropy random string)
-  - `ALLOWED_ORIGINS` (comma-separated Customer Web/PWA origins, e.g. `https://app.athangdairy.in`)
+  - `ALLOWED_ORIGINS` (set after Customer Web PWA is deployed, e.g. `https://<customer-domain>,http://localhost:8081`)
 
 ---
 
-## 2. Nightly 10:05 PM IST (`16:35 UTC`) `pg_cron` Setup
+## 2. Vercel Project 2: Customer Web PWA (`apps/customer`)
+- **Root Directory:** `apps/customer` (using `apps/customer/vercel.json`)
+- **Build Command:** `pnpm --filter customer exec expo export -p web`
+- **Output Directory:** `dist`
+- **Required Environment Variables:**
+  - `EXPO_PUBLIC_SUPABASE_URL`
+  - `EXPO_PUBLIC_SUPABASE_ANON_KEY`
+  - `EXPO_PUBLIC_API_URL` (`https://<ops-domain>`)
+
+---
+
+## 3. Supabase Auth Production URLs & Google OAuth
+In **Supabase Dashboard → Authentication → URL Configuration**:
+- **Site URL:** `https://<customer-domain>` (or `https://<ops-domain>`)
+- **Additional Redirect URLs:**
+  - `https://<ops-domain>/auth/callback`
+  - `https://<customer-domain>`
+  - `https://<customer-domain>/**`
+  - `athang://**` (for standalone Android `.apk` / iOS builds)
+  - `http://localhost:3000/auth/callback` (local dev)
+  - `http://localhost:8081` (local Expo Web)
+
+In **Supabase Dashboard → Authentication → Sign In / Providers → Google**:
+- Enable **Google** and add your Google Cloud OAuth Client ID & Secret with authorized redirect URI:
+  `https://mcwmumgookyyzfnulvpy.supabase.co/auth/v1/callback`
+
+---
+
+## 4. Nightly 10:05 PM IST (`16:35 UTC`) `pg_cron` Setup
 Run the following SQL in the Supabase SQL Editor **after** `apps/ops` is deployed to Vercel and `CRON_SECRET` is stored in Supabase Vault:
 
 ```sql

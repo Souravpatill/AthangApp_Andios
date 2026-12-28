@@ -1,0 +1,10 @@
+{
+  "buildCommand": "pnpm --filter customer exec expo export -p web",
+  "outputDirectory": "dist",
+  "rewrites": [
+    {
+      "source": "/(.*)",
+      "destination": "/index.html"
+    }
+  ]
+}
