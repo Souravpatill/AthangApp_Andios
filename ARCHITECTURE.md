@@ -13,6 +13,7 @@ A 2-app monorepo backed by one shared PostgreSQL database and REST API:
 - **ADR-02 — Free Auth (Email OTP / Google Sign-In + Phone Capture):** SMS OTP in India is no longer free on Firebase/Twilio. For MVP, we use Supabase Auth (6-digit Email OTP + Google Sign-In, free up to 50k MAU) and require a 10-digit Indian mobile/WhatsApp number during onboarding. Auth is abstracted so MSG91/WhatsApp OTP can be added later without migrating user rows.
 - **ADR-03 — Payments on Hold (Manual Ledger Mode):** Razorpay integration is deferred until the owner finalizes billing preferences (prepaid vs. monthly postpaid). We still build `wallet_transactions` with atomic transactions and `idempotency_key` so the owner can log cash/UPI payments now and plug in Razorpay webhooks later with zero schema rewrite.
 - **ADR-04 — Supabase `pg_cron` for 10:05 PM Cutoff:** Running the nightly batch job inside Supabase (`pg_cron` calling an Edge Function or protected API) costs ₹0, runs reliably every night, and keeps the Supabase Free Tier project active (preventing the 7-day inactivity pause).
+- **ADR-05 — Expo Web / PWA Support (`apps/customer`):** `apps/customer` targets iOS, Android, and Web (`expo export -p web`) from a single codebase so Thane households can also test or subscribe via mobile browser without waiting on App Store/Play Store installs. Native-only APIs (storage, date pickers, haptics) must include web-safe fallbacks.
 
 ## 3. Database Schema (PostgreSQL + Drizzle in `packages/db`)
 Core tables (all primary keys are `uuid`, all timestamps are `timestamptz`):

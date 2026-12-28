@@ -33,6 +33,7 @@ Mobile-first A2 dairy subscription, customer database, and morning delivery plat
    - 10:00 PM cutoff & vacation-pause date calculations
    - Atomic ledger/wallet debits & credits (idempotency + no double charges)
    - Role-Based Access Control (RBAC) guards
+7. **Expo Web / PWA Compatibility (`apps/customer`):** All customer screens and utilities must build cleanly via `expo export -p web` without native-only crashes. Use web-safe storage (e.g. `Platform.OS === 'web'` fallback to `localStorage` instead of `SecureStore`-only) and web-compatible date/time pickers.
 
 ## 5. Security & Data Guardrails (Default-Deny)
 - **No Hardcoded Secrets:** All Supabase keys, DB URLs, and cron secrets live strictly in `.env.local` (never committed).

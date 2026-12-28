@@ -5,6 +5,7 @@
     "scheme": "athang",
     "version": "0.0.1",
     "orientation": "portrait",
-    "platforms": ["ios", "android"]
+    "platforms": ["ios", "android", "web"],
+    "plugins": ["expo-secure-store"]
   }
 }
