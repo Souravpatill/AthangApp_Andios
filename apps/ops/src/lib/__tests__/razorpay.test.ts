@@ -110,6 +110,7 @@ import { POST as verifyPost } from "@/app/api/payments/razorpay/verify/route";
 import { POST as webhookPost } from "@/app/api/webhooks/razorpay/route";
 import {
   createCheckoutUrlParams,
+  isAllowedAppReturnUrl,
   verifyCheckoutUrlParams,
 } from "@/lib/razorpay";
 
@@ -398,19 +399,143 @@ describe("Sprint 2: Razorpay UPI-First Wallet Top-Ups", () => {
     expect(mockTxUpdateUserReturning).not.toHaveBeenCalled();
   });
 
-  it("validates short-lived HMAC checkout URL tokens", () => {
+  it("validates short-lived HMAC checkout URL tokens and allowlisted returnUrls", () => {
     const now = 1_700_000_000_000;
-    const { exp, sig } = createCheckoutUrlParams("order_abc", now);
+    const { exp, sig } = createCheckoutUrlParams("order_abc", undefined, now);
 
-    expect(verifyCheckoutUrlParams("order_abc", exp, sig, now + 1000)).toBe(true);
-    expect(verifyCheckoutUrlParams("order_other", exp, sig, now + 1000)).toBe(
-      false
-    );
     expect(
-      verifyCheckoutUrlParams("order_abc", exp, sig, Number(exp) + 1)
+      verifyCheckoutUrlParams("order_abc", exp, sig, undefined, now + 1000)
+    ).toBe(true);
+    expect(
+      verifyCheckoutUrlParams("order_other", exp, sig, undefined, now + 1000)
     ).toBe(false);
-    expect(verifyCheckoutUrlParams("order_abc", exp, "bad-sig", now + 1000)).toBe(
-      false
+    expect(
+      verifyCheckoutUrlParams("order_abc", exp, sig, undefined, Number(exp) + 1)
+    ).toBe(false);
+    expect(
+      verifyCheckoutUrlParams("order_abc", exp, "bad-sig", undefined, now + 1000)
+    ).toBe(false);
+
+    const expoGoUrl = "exp://192.168.1.42:8081/--/passbook";
+    const signedExpo = createCheckoutUrlParams("order_abc", expoGoUrl, now);
+    expect(
+      verifyCheckoutUrlParams(
+        "order_abc",
+        signedExpo.exp,
+        signedExpo.sig,
+        expoGoUrl,
+        now + 1000
+      )
+    ).toBe(true);
+    expect(
+      verifyCheckoutUrlParams(
+        "order_abc",
+        signedExpo.exp,
+        signedExpo.sig,
+        "exp://192.168.1.42:8081/--/other",
+        now + 1000
+      )
+    ).toBe(false);
+    expect(
+      verifyCheckoutUrlParams(
+        "order_abc",
+        signedExpo.exp,
+        signedExpo.sig,
+        encodeURIComponent(expoGoUrl),
+        now + 1000
+      )
+    ).toBe(false);
+
+    expect(isAllowedAppReturnUrl("athang://passbook")).toBe(true);
+    expect(isAllowedAppReturnUrl("athang://passbook?foo=1")).toBe(true);
+    expect(isAllowedAppReturnUrl("athang://evil")).toBe(false);
+    expect(isAllowedAppReturnUrl("exp://localhost:8081/--/passbook")).toBe(true);
+    expect(isAllowedAppReturnUrl("exp://10.0.2.2:8081/--/passbook")).toBe(true);
+    expect(isAllowedAppReturnUrl("exp://my-app.exp.direct:80/--/passbook")).toBe(
+      true
     );
+    expect(isAllowedAppReturnUrl("exp://evil.com/passbook")).toBe(false);
+    expect(isAllowedAppReturnUrl("https://evil.com/passbook")).toBe(false);
+  });
+
+  it("payment.failed webhook guards against overwriting captured intents, and failed intents can still be captured later", async () => {
+    const failedPayload = JSON.stringify({
+      event: "payment.failed",
+      payload: {
+        payment: {
+          entity: {
+            id: "pay_fail_1",
+            order_id: "order_fail_1",
+            amount: 50000,
+            currency: "INR",
+            method: "upi",
+          },
+        },
+      },
+    });
+
+    const failedRes = await webhookPost(
+      new Request("http://localhost:3000/api/webhooks/razorpay", {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+          "x-razorpay-signature": signWebhook(failedPayload),
+        },
+        body: failedPayload,
+      })
+    );
+    expect(failedRes.status).toBe(200);
+    expect(mockUpdatePaymentIntentsSetWhere).toHaveBeenCalledTimes(1);
+
+    const { ne } = await import("@athang/db");
+    expect(ne).toHaveBeenCalledWith("payment_intents.status", "captured");
+
+    // Later payment.captured for a previously failed intent still credits once
+    mockTxSelectIntentForUpdate.mockResolvedValue([
+      {
+        id: "intent-failed-1",
+        userId,
+        amountPaise: 50000,
+        currency: "INR",
+        status: "failed",
+        paymentMethod: "upi",
+      },
+    ]);
+    mockTxSelectUserForUpdate.mockResolvedValue([
+      { id: userId, walletBalance: "0.00" },
+    ]);
+    mockTxInsertWalletReturning.mockResolvedValue([{ id: "tx-recovered-1" }]);
+    mockTxUpdateUserReturning.mockResolvedValue([{ walletBalance: "500.00" }]);
+
+    const capturedPayload = JSON.stringify({
+      event: "payment.captured",
+      payload: {
+        payment: {
+          entity: {
+            id: "pay_recovered_1",
+            order_id: "order_fail_1",
+            amount: 50000,
+            currency: "INR",
+            method: "upi",
+          },
+        },
+      },
+    });
+
+    const capturedRes = await webhookPost(
+      new Request("http://localhost:3000/api/webhooks/razorpay", {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+          "x-razorpay-signature": signWebhook(capturedPayload),
+        },
+        body: capturedPayload,
+      })
+    );
+    expect(capturedRes.status).toBe(200);
+    const body = await capturedRes.json();
+    expect(body.ok).toBe(true);
+    expect(body.alreadyProcessed).toBe(false);
+    expect(mockTxUpdateUserReturning).toHaveBeenCalledTimes(1);
   });
 });

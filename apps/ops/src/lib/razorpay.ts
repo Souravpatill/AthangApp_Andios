@@ -123,20 +123,69 @@ function getCheckoutSigningSecret(): string {
 
 export function createCheckoutUrlParams(
   orderId: string,
+  returnUrl?: string,
   nowMs = Date.now()
 ): { exp: string; sig: string } {
+  const normalizedReturnUrl = returnUrl?.trim() ?? "";
+  if (normalizedReturnUrl && !isAllowedAppReturnUrl(normalizedReturnUrl)) {
+    throw new PaymentIntentError(400, "Invalid returnUrl");
+  }
+
   const exp = String(nowMs + CHECKOUT_LINK_TTL_MS);
   const sig = crypto
     .createHmac("sha256", getCheckoutSigningSecret())
-    .update(`checkout:${orderId}:${exp}`)
+    .update(`checkout:${orderId}:${exp}:${normalizedReturnUrl}`)
     .digest("hex");
   return { exp, sig };
+}
+
+function isPrivateIpv4(hostname: string): boolean {
+  const match = /^(\d{1,3})\.(\d{1,3})\.(\d{1,3})\.(\d{1,3})$/.exec(hostname);
+  if (!match) return false;
+  const octets = match.slice(1).map(Number);
+  if (octets.some((n) => !Number.isInteger(n) || n < 0 || n > 255)) {
+    return false;
+  }
+  const [a = 0, b = 0] = octets;
+  if (a === 10) return true;
+  if (a === 172 && b >= 16 && b <= 31) return true;
+  if (a === 192 && b === 168) return true;
+  return false;
+}
+
+export function isAllowedAppReturnUrl(rawUrl: string): boolean {
+  const trimmed = rawUrl.trim();
+  if (!trimmed || trimmed.length > 500 || /\s/.test(trimmed)) {
+    return false;
+  }
+
+  let parsed: URL;
+  try {
+    parsed = new URL(trimmed);
+  } catch {
+    return false;
+  }
+
+  if (parsed.protocol === "athang:") {
+    return parsed.hostname.toLowerCase() === "passbook";
+  }
+
+  if (parsed.protocol === "exp:" || parsed.protocol === "exps:") {
+    const host = parsed.hostname.toLowerCase();
+    if (!host) return false;
+    if (host === "localhost" || host === "127.0.0.1") return true;
+    if (/^[a-z0-9-]+(\.[a-z0-9-]+)*\.exp\.direct$/.test(host)) return true;
+    return isPrivateIpv4(host);
+  }
+
+  return false;
 }
 
 export function verifyCheckoutUrlParams(
   orderId: string,
   expRaw: string | undefined | null,
   sigRaw: string | undefined | null,
+  returnUrlRaw?: string | null,
   nowMs = Date.now()
 ): boolean {
   if (!expRaw || !sigRaw) return false;
@@ -147,10 +196,20 @@ export function verifyCheckoutUrlParams(
     return false;
   }
 
+  // Use raw decoded query value once (never decodeURIComponent again)
+  const normalizedReturnUrl = returnUrlRaw ?? "";
+  if (
+    normalizedReturnUrl &&
+    (normalizedReturnUrl !== normalizedReturnUrl.trim() ||
+      !isAllowedAppReturnUrl(normalizedReturnUrl))
+  ) {
+    return false;
+  }
+
   try {
     const expected = crypto
       .createHmac("sha256", getCheckoutSigningSecret())
-      .update(`checkout:${orderId}:${expRaw}`)
+      .update(`checkout:${orderId}:${expRaw}:${normalizedReturnUrl}`)
       .digest("hex");
     return timingSafeEqualHex(expected, sigRaw);
   } catch {

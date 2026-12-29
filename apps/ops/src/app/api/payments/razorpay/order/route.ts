@@ -7,6 +7,7 @@ import {
   createCheckoutUrlParams,
   createRazorpayOrder,
   getRazorpayServerConfig,
+  isAllowedAppReturnUrl,
   RazorpayApiError,
   RazorpayConfigError,
 } from "@/lib/razorpay";
@@ -43,6 +44,29 @@ export async function POST(request: Request) {
       );
     }
 
+    let safeReturnUrl: string | undefined;
+    if (
+      rawBody &&
+      typeof rawBody === "object" &&
+      "returnUrl" in rawBody &&
+      (rawBody as { returnUrl?: unknown }).returnUrl !== undefined
+    ) {
+      const candidate = (rawBody as { returnUrl?: unknown }).returnUrl;
+      if (typeof candidate !== "string" || !isAllowedAppReturnUrl(candidate)) {
+        return withCors(
+          request,
+          NextResponse.json(
+            {
+              error: "Validation failed",
+              issues: { returnUrl: ["Invalid app returnUrl"] },
+            },
+            { status: 400 }
+          )
+        );
+      }
+      safeReturnUrl = candidate.trim();
+    }
+
     const { amountPaise } = parsed.data;
     const { keyId } = getRazorpayServerConfig();
     const receipt = `ath_${dbUser.id.slice(0, 8)}_${Date.now()}`;
@@ -63,7 +87,11 @@ export async function POST(request: Request) {
       status: "created",
     });
 
-    const { exp, sig } = createCheckoutUrlParams(rzpOrder.id);
+    const { exp, sig } = createCheckoutUrlParams(rzpOrder.id, safeReturnUrl);
+    const qs = new URLSearchParams({ exp, sig });
+    if (safeReturnUrl) {
+      qs.set("returnUrl", safeReturnUrl);
+    }
 
     return withCors(
       request,
@@ -72,7 +100,8 @@ export async function POST(request: Request) {
         amountPaise,
         currency: "INR",
         keyId,
-        checkoutPath: `/pay/${encodeURIComponent(rzpOrder.id)}?exp=${exp}&sig=${sig}`,
+        upiOnly: process.env.NEXT_PUBLIC_RAZORPAY_UPI_ONLY === "true",
+        checkoutPath: `/pay/${encodeURIComponent(rzpOrder.id)}?${qs.toString()}`,
       })
     );
   } catch (error) {

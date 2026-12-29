@@ -4,6 +4,8 @@ import {
   ArrowDownLeft,
   ArrowLeft,
   ArrowUpRight,
+  CheckCircle2,
+  Plus,
   ReceiptText,
 } from "lucide-react-native";
 import { useCallback, useState } from "react";
@@ -15,6 +17,7 @@ import {
   View,
 } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
+import { AddMoneySheet } from "../components/AddMoneySheet";
 import {
   ApiError,
   fetchMyTransactions,
@@ -64,6 +67,8 @@ export default function PassbookScreen() {
   const [loading, setLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
+  const [successMsg, setSuccessMsg] = useState<string | null>(null);
+  const [addMoneyOpen, setAddMoneyOpen] = useState(false);
 
   const loadPassbook = useCallback(
     async (isRefresh = false) => {
@@ -156,6 +161,15 @@ export default function PassbookScreen() {
             </View>
           ) : null}
 
+          {successMsg ? (
+            <View className="flex-row items-center bg-delivered-surface border border-delivered/20 rounded-md px-3.5 py-3 mb-4">
+              <CheckCircle2 size={18} color="#2D6A4F" strokeWidth={1.75} />
+              <Text className="font-sans-medium text-xs text-delivered ml-2.5 flex-1">
+                {successMsg}
+              </Text>
+            </View>
+          ) : null}
+
           {/* Hero Balance Card */}
           <View className="bg-card border border-border rounded-xl p-5 mb-5">
             <Text className="font-sans-semibold text-xs uppercase tracking-wider text-muted-foreground mb-1">
@@ -169,9 +183,22 @@ export default function PassbookScreen() {
             </Text>
             <Text className="font-sans text-xs text-muted-foreground mt-2">
               {balancePaise < 0
-                ? "Pay via Cash or UPI to your Athang delivery partner."
-                : "Morning deliveries and Cash/UPI credits update automatically."}
+                ? "Clear your due instantly via UPI or pay your Athang delivery partner."
+                : "Instant UPI top-ups and morning deliveries update automatically."}
             </Text>
+            <Pressable
+              onPress={() => {
+                setSuccessMsg(null);
+                setAddMoneyOpen(true);
+              }}
+              className="mt-4 min-h-[44px] flex-row items-center justify-center rounded-xl bg-primary px-4 py-3"
+              accessibilityLabel="Add money to wallet"
+            >
+              <Plus size={18} color="#FFFFFF" strokeWidth={1.75} />
+              <Text className="ml-2 font-sans-semibold text-sm text-primary-foreground">
+                Add Money
+              </Text>
+            </Pressable>
           </View>
 
           <Text className="font-sans-semibold text-xs uppercase tracking-wider text-muted-foreground mb-3">
@@ -270,6 +297,18 @@ export default function PassbookScreen() {
           )}
         </View>
       </ScrollView>
+
+      <AddMoneySheet
+        visible={addMoneyOpen}
+        walletBalance={walletBalance}
+        latestTransactionId={transactions[0]?.id ?? null}
+        onClose={() => setAddMoneyOpen(false)}
+        onTopUpSettled={(result) => {
+          setWalletBalance(result.walletBalance);
+          setSuccessMsg(result.message);
+          void loadPassbook(true);
+        }}
+      />
     </SafeAreaView>
   );
 }

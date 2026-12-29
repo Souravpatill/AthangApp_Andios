@@ -70,6 +70,7 @@ interface RazorpayCheckoutClientProps {
   currency: string;
   keyId: string;
   upiOnly: boolean;
+  returnUrl: string;
 }
 
 type CheckoutStatus =
@@ -87,17 +88,32 @@ function formatRupeesDisplay(amountPaise: number): string {
   });
 }
 
+function buildCallbackUrl(
+  baseReturnUrl: string,
+  params: Record<string, string>
+): string {
+  const url = new URL(baseReturnUrl);
+  for (const [k, v] of Object.entries(params)) {
+    url.searchParams.set(k, v);
+  }
+  return url.toString();
+}
+
 export function RazorpayCheckoutClient({
   orderId,
   amountPaise,
   currency,
   keyId,
   upiOnly,
+  returnUrl,
 }: RazorpayCheckoutClientProps) {
   const [status, setStatus] = useState<CheckoutStatus>("loading_sdk");
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
-  const [redirectUrl, setRedirectUrl] = useState<string>(
-    `athang://passbook?status=cancelled&razorpay_order_id=${encodeURIComponent(orderId)}`
+  const [redirectUrl, setRedirectUrl] = useState<string>(() =>
+    buildCallbackUrl(returnUrl, {
+      status: "cancelled",
+      razorpay_order_id: orderId,
+    })
   );
   const hasAutoOpened = useRef(false);
 
@@ -142,13 +158,12 @@ export function RazorpayCheckoutClient({
           color: "#1B4332",
         },
         handler: (response) => {
-          const params = new URLSearchParams({
+          const target = buildCallbackUrl(returnUrl, {
             status: "success",
             razorpay_order_id: response.razorpay_order_id,
             razorpay_payment_id: response.razorpay_payment_id,
             razorpay_signature: response.razorpay_signature,
           });
-          const target = `athang://passbook?${params.toString()}`;
           setRedirectUrl(target);
           setStatus("succeeded");
           window.location.href = target;
@@ -175,7 +190,7 @@ export function RazorpayCheckoutClient({
       setStatus("error");
       setErrorMessage("Could not launch UPI checkout. Please retry.");
     }
-  }, [amountPaise, currency, keyId, orderId, upiOnly]);
+  }, [amountPaise, currency, keyId, orderId, returnUrl, upiOnly]);
 
   useEffect(() => {
     if (window.Razorpay) {
@@ -278,7 +293,7 @@ export function RazorpayCheckoutClient({
               href={redirectUrl}
               className="inline-flex min-h-[44px] w-full items-center justify-center rounded-md bg-primary px-4 py-3 text-sm font-semibold text-primary-foreground transition-opacity hover:opacity-95"
             >
-              Return to Athang Passbook
+              Return to Athang App
             </a>
           </div>
         )}
@@ -324,11 +339,14 @@ export function RazorpayCheckoutClient({
             </button>
 
             <a
-              href={`athang://passbook?status=cancelled&razorpay_order_id=${encodeURIComponent(orderId)}`}
+              href={buildCallbackUrl(returnUrl, {
+                status: status === "error" ? "failed" : "cancelled",
+                razorpay_order_id: orderId,
+              })}
               className="inline-flex min-h-[44px] w-full items-center justify-center gap-1.5 rounded-md border border-border bg-card px-4 py-2.5 text-sm font-medium text-primary hover:bg-muted/40"
             >
               <ArrowLeft className="h-4 w-4" strokeWidth={1.75} />
-              <span>Back to Athang App</span>
+              <span>Return to Athang App</span>
             </a>
           </div>
         )}

@@ -1,14 +1,29 @@
 import Link from "next/link";
 import { AlertCircle, CheckCircle2 } from "lucide-react";
 import { db, eq, paymentIntents } from "@athang/db";
-import { formatPaiseToRupees, verifyCheckoutUrlParams } from "@/lib/razorpay";
+import {
+  formatPaiseToRupees,
+  isAllowedAppReturnUrl,
+  verifyCheckoutUrlParams,
+} from "@/lib/razorpay";
 import { RazorpayCheckoutClient } from "./RazorpayCheckoutClient";
 
 export const dynamic = "force-dynamic";
 
 interface PayPageProps {
   params: Promise<{ orderId: string }>;
-  searchParams: Promise<{ exp?: string; sig?: string }>;
+  searchParams: Promise<{ exp?: string; sig?: string; returnUrl?: string }>;
+}
+
+function buildReturnHref(
+  baseReturnUrl: string,
+  params: Record<string, string>
+): string {
+  const url = new URL(baseReturnUrl);
+  for (const [k, v] of Object.entries(params)) {
+    url.searchParams.set(k, v);
+  }
+  return url.toString();
 }
 
 function StatusCard({
@@ -72,15 +87,20 @@ export default async function PayOrderPage({
   searchParams,
 }: PayPageProps) {
   const { orderId } = await params;
-  const { exp, sig } = await searchParams;
+  const { exp, sig, returnUrl } = await searchParams;
 
-  if (!verifyCheckoutUrlParams(orderId, exp, sig)) {
+  const safeReturnUrl =
+    returnUrl && isAllowedAppReturnUrl(returnUrl)
+      ? returnUrl
+      : "athang://passbook";
+
+  if (!verifyCheckoutUrlParams(orderId, exp, sig, returnUrl)) {
     return (
       <StatusCard
         variant="error"
         title="Checkout Link Expired"
         message="For your security, this wallet top-up link has expired or is invalid. Please start a new top-up from the Athang app."
-        href="athang://passbook?status=expired"
+        href={buildReturnHref(safeReturnUrl, { status: "expired" })}
         ctaLabel="Return to Athang App"
       />
     );
@@ -103,7 +123,7 @@ export default async function PayOrderPage({
         variant="error"
         title="Order Not Found"
         message="We could not find this wallet top-up order. Please return to the Athang app and try again."
-        href="athang://passbook?status=not_found"
+        href={buildReturnHref(safeReturnUrl, { status: "not_found" })}
         ctaLabel="Return to Athang App"
       />
     );
@@ -115,8 +135,11 @@ export default async function PayOrderPage({
         variant="success"
         title="Top-Up Completed"
         message={`₹${formatPaiseToRupees(intent.amountPaise)} has already been added to your Athang wallet.`}
-        href={`athang://passbook?status=success&razorpay_order_id=${encodeURIComponent(intent.razorpayOrderId)}`}
-        ctaLabel="Open Passbook"
+        href={buildReturnHref(safeReturnUrl, {
+          status: "success",
+          razorpay_order_id: intent.razorpayOrderId,
+        })}
+        ctaLabel="Return to Athang App"
       />
     );
   }
@@ -132,7 +155,7 @@ export default async function PayOrderPage({
         variant="error"
         title="Checkout Unavailable"
         message="Online payments are temporarily unavailable. Please try again shortly."
-        href="athang://passbook?status=unavailable"
+        href={buildReturnHref(safeReturnUrl, { status: "unavailable" })}
         ctaLabel="Return to Athang App"
       />
     );
@@ -147,6 +170,7 @@ export default async function PayOrderPage({
       currency={intent.currency}
       keyId={keyId}
       upiOnly={upiOnly}
+      returnUrl={safeReturnUrl}
     />
   );
 }

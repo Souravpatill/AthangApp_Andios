@@ -16,7 +16,7 @@ type ExtraConfig = {
 
 const extra = (Constants.expoConfig?.extra ?? {}) as ExtraConfig;
 
-const API_BASE_URL = (
+export const API_BASE_URL = (
   process.env.EXPO_PUBLIC_API_URL ||
   extra.EXPO_PUBLIC_API_URL ||
   "http://localhost:3000"
@@ -159,6 +159,28 @@ export interface WalletTransactionItem {
 export interface TransactionsResponse {
   walletBalance: string;
   transactions: WalletTransactionItem[];
+}
+
+export interface CreateRazorpayOrderResponse {
+  orderId: string;
+  amountPaise: number;
+  currency: string;
+  keyId: string;
+  upiOnly: boolean;
+  checkoutPath: string;
+}
+
+export interface VerifyRazorpayPaymentInput {
+  razorpay_order_id: string;
+  razorpay_payment_id: string;
+  razorpay_signature: string;
+}
+
+export interface VerifyRazorpayPaymentResponse {
+  ok: boolean;
+  walletBalance: string;
+  alreadyProcessed: boolean;
+  amountPaise: number;
 }
 
 async function apiFetch<T>(
@@ -305,5 +327,33 @@ export function fetchMyTransactions(
   return apiFetch<TransactionsResponse>(
     `/api/me/transactions?limit=${encodeURIComponent(String(limit))}`,
     { method: "GET" }
+  );
+}
+
+export function createRazorpayOrder(
+  amountPaise: number,
+  returnUrl?: string
+): Promise<CreateRazorpayOrderResponse> {
+  return apiFetch<CreateRazorpayOrderResponse>("/api/payments/razorpay/order", {
+    method: "POST",
+    body: JSON.stringify(
+      returnUrl ? { amountPaise, returnUrl } : { amountPaise }
+    ),
+  });
+}
+
+export function verifyRazorpayPayment(
+  payload: VerifyRazorpayPaymentInput
+): Promise<VerifyRazorpayPaymentResponse> {
+  return apiFetch<VerifyRazorpayPaymentResponse>(
+    "/api/payments/razorpay/verify",
+    {
+      method: "POST",
+      body: JSON.stringify({
+        razorpayOrderId: payload.razorpay_order_id,
+        razorpayPaymentId: payload.razorpay_payment_id,
+        razorpaySignature: payload.razorpay_signature,
+      }),
+    }
   );
 }
