@@ -8,6 +8,13 @@
       "when": 1798407447310,
       "tag": "0000_acoustic_molten_man",
       "breakpoints": true
+    },
+    {
+      "idx": 1,
+      "version": "7",
+      "when": 1798549870434,
+      "tag": "0001_funny_havok",
+      "breakpoints": true
     }
   ]
 }

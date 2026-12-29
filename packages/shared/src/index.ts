@@ -239,6 +239,34 @@ export const manualLedgerCreditSchema = z.object({
   note: z.string().trim().max(500, "Note is too long").optional(),
 });
 
+export const RAZORPAY_MIN_TOPUP_PAISE = 10_000; // ₹100.00
+export const RAZORPAY_MAX_TOPUP_PAISE = 5_000_000; // ₹50,000.00
+
+export const razorpayCreateOrderSchema = z.object({
+  amountPaise: z
+    .number()
+    .int("Amount must be an integer in paise")
+    .min(RAZORPAY_MIN_TOPUP_PAISE, "Minimum wallet top-up is ₹100")
+    .max(RAZORPAY_MAX_TOPUP_PAISE, "Maximum wallet top-up is ₹50,000"),
+});
+
+export const razorpayVerifySchema = z.object({
+  razorpayOrderId: z
+    .string()
+    .trim()
+    .min(1, "Razorpay order ID is required")
+    .max(120, "Invalid Razorpay order ID"),
+  razorpayPaymentId: z
+    .string()
+    .trim()
+    .min(1, "Razorpay payment ID is required")
+    .max(120, "Invalid Razorpay payment ID"),
+  razorpaySignature: z
+    .string()
+    .trim()
+    .regex(/^[0-9a-f]{64}$/i, "Invalid Razorpay signature format"),
+});
+
 export type AddressInput = z.infer<typeof addressInputSchema>;
 export type UpdateMeInput = z.infer<typeof updateMeSchema>;
 export type CreateSubscriptionInput = z.infer<typeof createSubscriptionSchema>;
@@ -250,4 +278,8 @@ export type OrderIssueReason = z.infer<typeof orderIssueReasonSchema>;
 export type GenerateOrdersInput = z.infer<typeof generateOrdersSchema>;
 export type UpdateOrderStatusInput = z.infer<typeof updateOrderStatusSchema>;
 export type ManualLedgerCreditInput = z.infer<typeof manualLedgerCreditSchema>;
+export type RazorpayCreateOrderInput = z.infer<
+  typeof razorpayCreateOrderSchema
+>;
+export type RazorpayVerifyInput = z.infer<typeof razorpayVerifySchema>;
 export type UserRole = "customer" | "admin";

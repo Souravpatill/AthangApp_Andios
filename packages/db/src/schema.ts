@@ -1,5 +1,6 @@
 import {
   boolean,
+  check,
   date,
   doublePrecision,
   index,
@@ -14,7 +15,7 @@ import {
   uuid,
   varchar,
 } from "drizzle-orm/pg-core";
-import { relations } from "drizzle-orm";
+import { relations, sql } from "drizzle-orm";
 
 // Enums
 export const userRoleEnum = pgEnum("user_role", ["customer", "admin"]);
@@ -51,6 +52,13 @@ export const walletTxTypeEnum = pgEnum("wallet_tx_type", [
   "debit_delivery",
   "refund",
   "credit_razorpay",
+]);
+
+export const paymentIntentStatusEnum = pgEnum("payment_intent_status", [
+  "created",
+  "authorized",
+  "captured",
+  "failed",
 ]);
 
 // 1. users (id accepts explicit UUID from Supabase Auth)
@@ -262,12 +270,43 @@ export const walletTransactions = pgTable(
   ]
 );
 
+// 10. payment_intents (server-verified Razorpay order amounts & status)
+export const paymentIntents = pgTable(
+  "payment_intents",
+  {
+    id: uuid("id").defaultRandom().primaryKey(),
+    userId: uuid("user_id")
+      .notNull()
+      .references(() => users.id, { onDelete: "cascade" }),
+    razorpayOrderId: varchar("razorpay_order_id", { length: 120 })
+      .notNull()
+      .unique(),
+    razorpayPaymentId: varchar("razorpay_payment_id", { length: 120 }),
+    amountPaise: integer("amount_paise").notNull(),
+    currency: varchar("currency", { length: 10 }).notNull().default("INR"),
+    status: paymentIntentStatusEnum("status").notNull().default("created"),
+    paymentMethod: varchar("payment_method", { length: 50 }),
+    createdAt: timestamp("created_at", { withTimezone: true })
+      .notNull()
+      .defaultNow(),
+    updatedAt: timestamp("updated_at", { withTimezone: true })
+      .notNull()
+      .defaultNow(),
+  },
+  (t) => [
+    index("payment_intents_user_id_idx").on(t.userId),
+    index("payment_intents_status_idx").on(t.status),
+    check("payment_intents_amount_paise_positive", sql`${t.amountPaise} > 0`),
+  ]
+).enableRLS();
+
 // Relations
 export const usersRelations = relations(users, ({ many }) => ({
   addresses: many(addresses),
   subscriptions: many(subscriptions),
   orders: many(orders),
   walletTransactions: many(walletTransactions),
+  paymentIntents: many(paymentIntents),
 }));
 
 export const deliveryZonesRelations = relations(deliveryZones, ({ many }) => ({
@@ -354,3 +393,10 @@ export const walletTransactionsRelations = relations(
     }),
   })
 );
+
+export const paymentIntentsRelations = relations(paymentIntents, ({ one }) => ({
+  user: one(users, {
+    fields: [paymentIntents.userId],
+    references: [users.id],
+  }),
+}));
