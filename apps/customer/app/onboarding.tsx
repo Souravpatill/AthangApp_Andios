@@ -33,6 +33,29 @@ type ServiceabilityStatus =
   | { state: "serviceable"; zones: ServiceabilityZone[] }
   | { state: "unserviceable"; message: string };
 
+function extractVerifiedIndianPhone(
+  authUser:
+    | {
+        phone?: string | null;
+        phone_confirmed_at?: string | null;
+        app_metadata?: Record<string, unknown>;
+      }
+    | null
+    | undefined
+): string | null {
+  if (!authUser?.phone) return null;
+  const isVerified =
+    Boolean(authUser.phone_confirmed_at) ||
+    authUser.app_metadata?.provider === "phone" ||
+    (Array.isArray(authUser.app_metadata?.providers) &&
+      authUser.app_metadata.providers.includes("phone"));
+  if (!isVerified) return null;
+
+  const cleaned = authUser.phone.replace(/[\s()-]/g, "").trim();
+  const match = /^(?:\+?91)?([6-9]\d{9})$/.exec(cleaned);
+  return match?.[1] ?? null;
+}
+
 export default function OnboardingScreen() {
   const {
     session,
@@ -61,11 +84,24 @@ export default function OnboardingScreen() {
   const prefilledRef = useRef(false);
   const pincodeReqIdRef = useRef(0);
 
+  const verifiedAuthPhone = extractVerifiedIndianPhone(session?.user);
+  const isPhoneLocked = Boolean(verifiedAuthPhone);
+
+  useEffect(() => {
+    if (verifiedAuthPhone) {
+      setPhone(verifiedAuthPhone);
+    }
+  }, [verifiedAuthPhone]);
+
   useEffect(() => {
     if (!profile || prefilledRef.current) return;
     prefilledRef.current = true;
-    if (profile.user.name) setName(profile.user.name);
-    if (profile.user.phone) setPhone(profile.user.phone);
+    if (profile.user.name && profile.user.name !== "Athang Customer") {
+      setName(profile.user.name);
+    }
+    if (!verifiedAuthPhone && profile.user.phone) {
+      setPhone(profile.user.phone);
+    }
     if (profile.defaultAddress) {
       setPincode(profile.defaultAddress.pincode);
       setSocietyName(profile.defaultAddress.societyName);
@@ -73,7 +109,7 @@ export default function OnboardingScreen() {
       setFlatNo(profile.defaultAddress.flatNo);
       setDeliveryNote(profile.defaultAddress.deliveryNote ?? "");
     }
-  }, [profile]);
+  }, [profile, verifiedAuthPhone]);
 
   useEffect(() => {
     const cleanPincode = pincode.trim();
@@ -133,7 +169,7 @@ export default function OnboardingScreen() {
     if (!canSubmit) return;
 
     const cleanName = name.trim();
-    const cleanPhone = phone.trim();
+    const cleanPhone = (verifiedAuthPhone ?? phone).trim();
     const cleanPincode = pincode.trim();
     const cleanSociety = societyName.trim();
     const cleanWing = wing.trim();
@@ -154,9 +190,12 @@ export default function OnboardingScreen() {
       return;
     }
 
+    const shouldSendPhone =
+      !isPhoneLocked || profile?.user.phone !== phoneResult.data;
+
     const payload = {
       name: cleanName,
-      phone: phoneResult.data,
+      ...(shouldSendPhone ? { phone: phoneResult.data } : {}),
       address: {
         pincode: cleanPincode,
         societyName: cleanSociety,
@@ -259,16 +298,32 @@ export default function OnboardingScreen() {
                 />
               </View>
 
-              <Text className="font-sans-medium text-xs text-foreground mb-1.5">
-                WhatsApp / Mobile Number
-              </Text>
-              <View className="flex-row items-center bg-background border border-border rounded-md px-3.5 min-h-[48px]">
+              <View className="flex-row items-center justify-between mb-1.5">
+                <Text className="font-sans-medium text-xs text-foreground">
+                  WhatsApp / Mobile Number
+                </Text>
+                {isPhoneLocked ? (
+                  <View className="flex-row items-center bg-delivered-surface rounded-full px-2.5 py-0.5">
+                    <CheckCircle2 size={12} color="#2D6A4F" strokeWidth={1.75} />
+                    <Text className="font-sans-semibold text-[11px] text-delivered ml-1">
+                      Verified
+                    </Text>
+                  </View>
+                ) : null}
+              </View>
+              <View
+                className={`flex-row items-center border border-border rounded-md px-3.5 min-h-[48px] ${
+                  isPhoneLocked ? "bg-muted/60" : "bg-background"
+                }`}
+              >
                 <Phone size={18} color="#64748B" strokeWidth={1.75} />
                 <Text className="font-sans-medium text-base text-muted-foreground ml-2.5">
                   +91
                 </Text>
                 <TextInput
-                  className="flex-1 font-sans text-base text-foreground ml-2 py-2.5"
+                  className={`flex-1 font-sans text-base ml-2 py-2.5 ${
+                    isPhoneLocked ? "text-muted-foreground" : "text-foreground"
+                  }`}
                   placeholder="9876543210"
                   placeholderTextColor="#94A3B8"
                   value={phone}
@@ -278,7 +333,7 @@ export default function OnboardingScreen() {
                   }}
                   keyboardType="phone-pad"
                   maxLength={10}
-                  editable={!submitting}
+                  editable={!submitting && !isPhoneLocked}
                 />
               </View>
             </View>

@@ -31,7 +31,7 @@ interface CustomerPlan {
 interface CustomerRow {
   id: string;
   name: string;
-  email: string;
+  email: string | null;
   phone: string | null;
   walletBalance: string;
   isActive: boolean;
@@ -285,7 +285,9 @@ export function CustomersTab() {
                       {customer.name}
                     </div>
                     <div className="text-xs text-muted-foreground truncate">
-                      {customer.phone ? `+91 ${customer.phone}` : customer.email}
+                      {customer.phone
+                        ? `+91 ${customer.phone}`
+                        : customer.email ?? "No contact on file"}
                     </div>
                   </div>
 

@@ -39,7 +39,8 @@ export default function AccountScreen() {
                   {user?.name ?? "Athang Member"}
                 </Text>
                 <Text className="font-sans text-xs text-muted-foreground">
-                  {user?.email}
+                  {user?.email ??
+                    (user?.phone ? `+91 ${user.phone}` : "Athang Subscriber")}
                 </Text>
               </View>
             </View>

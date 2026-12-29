@@ -1,7 +1,14 @@
+import { indianPhoneSchema } from "@athang/shared";
 import * as Linking from "expo-linking";
 import { Redirect, router } from "expo-router";
 import * as WebBrowser from "expo-web-browser";
-import { AlertCircle, ArrowRight, Mail, ShieldCheck } from "lucide-react-native";
+import {
+  AlertCircle,
+  ArrowRight,
+  Mail,
+  Phone,
+  ShieldCheck,
+} from "lucide-react-native";
 import { useEffect, useState } from "react";
 import {
   ActivityIndicator,
@@ -19,14 +26,26 @@ import { isSupabaseConfigured, supabase } from "../lib/supabase";
 
 WebBrowser.maybeCompleteAuthSession();
 
-const RESEND_COOLDOWN_SECONDS = 30;
+const PHONE_RESEND_COOLDOWN_SECONDS = 60;
+const EMAIL_RESEND_COOLDOWN_SECONDS = 30;
+
+function sanitizeIndianPhoneInput(raw: string): string {
+  let digits = raw.replace(/\D/g, "");
+  if (digits.length > 10 && digits.startsWith("91")) {
+    digits = digits.slice(2);
+  }
+  digits = digits.replace(/^0+/, "");
+  return digits.slice(0, 10);
+}
 
 export default function LoginScreen() {
   const { session, sessionInitialized, isOnboarded, refreshProfile } = useAuth();
 
+  const [authMethod, setAuthMethod] = useState<"phone" | "email">("phone");
+  const [phone, setPhone] = useState("");
   const [email, setEmail] = useState("");
   const [otp, setOtp] = useState("");
-  const [step, setStep] = useState<"email" | "otp">("email");
+  const [step, setStep] = useState<"input" | "otp">("input");
   const [submitting, setSubmitting] = useState(false);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
   const [cooldown, setCooldown] = useState(0);
@@ -45,17 +64,55 @@ export default function LoginScreen() {
 
   async function handleSendOtp() {
     if (submitting) return;
-    const trimmedEmail = email.trim().toLowerCase();
-
-    if (!trimmedEmail || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(trimmedEmail)) {
-      setErrorMsg("Please enter a valid email address.");
-      return;
-    }
 
     if (!isSupabaseConfigured) {
       setErrorMsg(
         "Supabase is not configured. Check EXPO_PUBLIC_SUPABASE_URL and EXPO_PUBLIC_SUPABASE_ANON_KEY."
       );
+      return;
+    }
+
+    if (authMethod === "phone") {
+      const cleanPhone = sanitizeIndianPhoneInput(phone);
+      const parsed = indianPhoneSchema.safeParse(cleanPhone);
+      if (!parsed.success) {
+        setErrorMsg(
+          parsed.error.issues[0]?.message ??
+            "Enter a valid 10-digit Indian mobile number."
+        );
+        return;
+      }
+
+      setSubmitting(true);
+      setErrorMsg(null);
+
+      try {
+        const e164Phone = `+91${parsed.data}`;
+        const { error } = await supabase.auth.signInWithOtp({
+          phone: e164Phone,
+          options: { shouldCreateUser: true },
+        });
+
+        if (error) {
+          setErrorMsg(error.message);
+          return;
+        }
+
+        setPhone(parsed.data);
+        setOtp("");
+        setStep("otp");
+        setCooldown(PHONE_RESEND_COOLDOWN_SECONDS);
+      } catch {
+        setErrorMsg("Unable to send SMS code. Please try again.");
+      } finally {
+        setSubmitting(false);
+      }
+      return;
+    }
+
+    const trimmedEmail = email.trim().toLowerCase();
+    if (!trimmedEmail || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(trimmedEmail)) {
+      setErrorMsg("Please enter a valid email address.");
       return;
     }
 
@@ -74,8 +131,9 @@ export default function LoginScreen() {
       }
 
       setEmail(trimmedEmail);
+      setOtp("");
       setStep("otp");
-      setCooldown(RESEND_COOLDOWN_SECONDS);
+      setCooldown(EMAIL_RESEND_COOLDOWN_SECONDS);
     } catch {
       setErrorMsg("Unable to send verification code. Please try again.");
     } finally {
@@ -88,7 +146,11 @@ export default function LoginScreen() {
     const cleanOtp = otp.trim();
 
     if (!/^\d{6}$/.test(cleanOtp)) {
-      setErrorMsg("Enter the 6-digit code sent to your email.");
+      setErrorMsg(
+        authMethod === "phone"
+          ? "Enter the 6-digit SMS code sent to your mobile."
+          : "Enter the 6-digit code sent to your email."
+      );
       return;
     }
 
@@ -96,14 +158,23 @@ export default function LoginScreen() {
     setErrorMsg(null);
 
     try {
-      const { data, error } = await supabase.auth.verifyOtp({
-        email,
-        token: cleanOtp,
-        type: "email",
-      });
+      const verifyResult =
+        authMethod === "phone"
+          ? await supabase.auth.verifyOtp({
+              phone: `+91${phone}`,
+              token: cleanOtp,
+              type: "sms",
+            })
+          : await supabase.auth.verifyOtp({
+              email,
+              token: cleanOtp,
+              type: "email",
+            });
 
-      if (error || !data.session) {
-        setErrorMsg(error?.message ?? "Invalid or expired verification code.");
+      if (verifyResult.error || !verifyResult.data.session) {
+        setErrorMsg(
+          verifyResult.error?.message ?? "Invalid or expired verification code."
+        );
         return;
       }
 
@@ -126,17 +197,27 @@ export default function LoginScreen() {
     setErrorMsg(null);
 
     try {
-      const { error } = await supabase.auth.signInWithOtp({
-        email,
-        options: { shouldCreateUser: true },
-      });
+      const { error } =
+        authMethod === "phone"
+          ? await supabase.auth.signInWithOtp({
+              phone: `+91${phone}`,
+              options: { shouldCreateUser: true },
+            })
+          : await supabase.auth.signInWithOtp({
+              email,
+              options: { shouldCreateUser: true },
+            });
 
       if (error) {
         setErrorMsg(error.message);
         return;
       }
 
-      setCooldown(RESEND_COOLDOWN_SECONDS);
+      setCooldown(
+        authMethod === "phone"
+          ? PHONE_RESEND_COOLDOWN_SECONDS
+          : EMAIL_RESEND_COOLDOWN_SECONDS
+      );
     } catch {
       setErrorMsg("Could not resend code. Please try again.");
     } finally {
@@ -268,14 +349,18 @@ export default function LoginScreen() {
             {/* Login Card */}
             <View className="bg-card border border-border rounded-xl p-6">
               <Text className="font-serif text-[24px] leading-[30px] text-foreground mb-2">
-                {step === "email"
+                {step === "input"
                   ? "Pure A2 milk at your doorstep"
                   : "Enter verification code"}
               </Text>
               <Text className="font-sans text-sm text-muted-foreground mb-6">
-                {step === "email"
-                  ? "Sign in with your email to manage your morning milk deliveries across Thane."
-                  : `We sent a 6-digit code to ${email}`}
+                {step === "input"
+                  ? authMethod === "phone"
+                    ? "Sign in with your mobile number to manage your morning milk deliveries across Thane."
+                    : "Sign in with your email to manage your morning milk deliveries across Thane."
+                  : authMethod === "phone"
+                    ? `We sent a 6-digit SMS code to +91 ${phone}`
+                    : `We sent a 6-digit code to ${email}`}
               </Text>
 
               {errorMsg ? (
@@ -287,31 +372,64 @@ export default function LoginScreen() {
                 </View>
               ) : null}
 
-              {step === "email" ? (
+              {step === "input" ? (
                 <View>
-                  <Text className="font-sans-medium text-xs text-foreground mb-1.5">
-                    Email Address
-                  </Text>
-                  <View className="flex-row items-center bg-background border border-border rounded-md px-3.5 min-h-[48px] mb-5">
-                    <Mail size={18} color="#64748B" strokeWidth={1.75} />
-                    <TextInput
-                      className="flex-1 font-sans text-base text-foreground ml-2.5 py-2.5"
-                      placeholder="you@example.com"
-                      placeholderTextColor="#94A3B8"
-                      value={email}
-                      onChangeText={(text) => {
-                        setEmail(text);
-                        if (errorMsg) setErrorMsg(null);
-                      }}
-                      autoCapitalize="none"
-                      autoCorrect={false}
-                      keyboardType="email-address"
-                      textContentType="emailAddress"
-                      returnKeyType="done"
-                      onSubmitEditing={handleSendOtp}
-                      editable={!submitting}
-                    />
-                  </View>
+                  {authMethod === "phone" ? (
+                    <>
+                      <Text className="font-sans-medium text-xs text-foreground mb-1.5">
+                        Mobile Number
+                      </Text>
+                      <View className="flex-row items-center bg-background border border-border rounded-md px-3.5 min-h-[48px] mb-5">
+                        <Phone size={18} color="#64748B" strokeWidth={1.75} />
+                        <Text className="font-sans-semibold text-base text-muted-foreground ml-2.5">
+                          +91
+                        </Text>
+                        <TextInput
+                          className="flex-1 font-sans text-base text-foreground ml-2 py-2.5"
+                          placeholder="9876543210"
+                          placeholderTextColor="#94A3B8"
+                          value={phone}
+                          onChangeText={(text) => {
+                            setPhone(sanitizeIndianPhoneInput(text));
+                            if (errorMsg) setErrorMsg(null);
+                          }}
+                          keyboardType="phone-pad"
+                          textContentType="telephoneNumber"
+                          autoComplete="tel"
+                          maxLength={14}
+                          returnKeyType="done"
+                          onSubmitEditing={handleSendOtp}
+                          editable={!submitting}
+                        />
+                      </View>
+                    </>
+                  ) : (
+                    <>
+                      <Text className="font-sans-medium text-xs text-foreground mb-1.5">
+                        Email Address
+                      </Text>
+                      <View className="flex-row items-center bg-background border border-border rounded-md px-3.5 min-h-[48px] mb-5">
+                        <Mail size={18} color="#64748B" strokeWidth={1.75} />
+                        <TextInput
+                          className="flex-1 font-sans text-base text-foreground ml-2.5 py-2.5"
+                          placeholder="you@example.com"
+                          placeholderTextColor="#94A3B8"
+                          value={email}
+                          onChangeText={(text) => {
+                            setEmail(text);
+                            if (errorMsg) setErrorMsg(null);
+                          }}
+                          autoCapitalize="none"
+                          autoCorrect={false}
+                          keyboardType="email-address"
+                          textContentType="emailAddress"
+                          returnKeyType="done"
+                          onSubmitEditing={handleSendOtp}
+                          editable={!submitting}
+                        />
+                      </View>
+                    </>
+                  )}
 
                   <Pressable
                     onPress={handleSendOtp}
@@ -325,7 +443,9 @@ export default function LoginScreen() {
                     ) : (
                       <>
                         <Text className="font-sans-semibold text-base text-primary-foreground mr-2">
-                          Send 6-Digit Code
+                          {authMethod === "phone"
+                            ? "Send SMS OTP"
+                            : "Send 6-Digit Code"}
                         </Text>
                         <ArrowRight size={18} color="#FFFFFF" strokeWidth={1.75} />
                       </>
@@ -349,6 +469,23 @@ export default function LoginScreen() {
                       Continue with Google
                     </Text>
                   </Pressable>
+
+                  <Pressable
+                    onPress={() => {
+                      setAuthMethod((prev) =>
+                        prev === "phone" ? "email" : "phone"
+                      );
+                      setErrorMsg(null);
+                    }}
+                    disabled={submitting}
+                    className="min-h-[44px] items-center justify-center mt-2"
+                  >
+                    <Text className="font-sans-medium text-xs text-muted-foreground">
+                      {authMethod === "phone"
+                        ? "Use email instead"
+                        : "Use mobile number instead"}
+                    </Text>
+                  </Pressable>
                 </View>
               ) : (
                 <View>
@@ -369,6 +506,9 @@ export default function LoginScreen() {
                       keyboardType="number-pad"
                       maxLength={6}
                       textContentType="oneTimeCode"
+                      autoComplete={
+                        authMethod === "phone" ? "sms-otp" : "one-time-code"
+                      }
                       returnKeyType="done"
                       onSubmitEditing={handleVerifyOtp}
                       editable={!submitting}
@@ -394,7 +534,7 @@ export default function LoginScreen() {
                   <View className="flex-row items-center justify-between pt-1">
                     <Pressable
                       onPress={() => {
-                        setStep("email");
+                        setStep("input");
                         setOtp("");
                         setErrorMsg(null);
                       }}
@@ -402,7 +542,9 @@ export default function LoginScreen() {
                       className="min-h-[44px] justify-center"
                     >
                       <Text className="font-sans-medium text-xs text-muted-foreground">
-                        Change email
+                        {authMethod === "phone"
+                          ? "Change mobile number"
+                          : "Change email"}
                       </Text>
                     </Pressable>
 

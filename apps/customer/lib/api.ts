@@ -34,7 +34,7 @@ export class ApiError extends Error {
 
 export interface CustomerUser {
   id: string;
-  email: string;
+  email: string | null;
   phone: string | null;
   name: string;
   role: UserRole;

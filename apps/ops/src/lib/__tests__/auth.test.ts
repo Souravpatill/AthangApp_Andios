@@ -1,5 +1,10 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import { AuthError, requireAdmin, requireAuth } from "@/lib/auth";
+import {
+  AuthError,
+  normalizeIndianPhone,
+  requireAdmin,
+  requireAuth,
+} from "@/lib/auth";
 
 const {
   mockGetUserBearer,
@@ -190,5 +195,92 @@ describe("requireAuth & requireAdmin", () => {
       new Request("http://localhost:3000/api/ops/test")
     );
     expect(ctx.dbUser.role).toBe("admin");
+  });
+
+  it("normalizes +91 E.164 phone numbers and auto-provisions phone-only users with email: null", async () => {
+    expect(normalizeIndianPhone("+919876543210")).toBe("9876543210");
+    expect(normalizeIndianPhone("919876543210")).toBe("9876543210");
+    expect(normalizeIndianPhone("+91 98765-43210")).toBe("9876543210");
+    expect(normalizeIndianPhone("+14155552671")).toBeNull();
+
+    const phoneAuthUser = {
+      id: "33333333-3333-4333-8333-333333333333",
+      email: undefined,
+      phone: "+919876543210",
+      user_metadata: {},
+    };
+    const phoneDbUser = makeDbUser({
+      id: phoneAuthUser.id,
+      email: null,
+      phone: "9876543210",
+      name: "Athang Customer",
+    });
+
+    mockGetUserBearer.mockResolvedValue({
+      data: { user: phoneAuthUser },
+      error: null,
+    });
+    mockSelectLimit.mockResolvedValueOnce([phoneDbUser]);
+
+    const ctx = await requireAuth(
+      new Request("http://localhost:3000/api/me", {
+        headers: { Authorization: "Bearer phone-jwt" },
+      })
+    );
+
+    expect(mockInsertValues).toHaveBeenCalledWith({
+      id: phoneAuthUser.id,
+      email: null,
+      phone: "9876543210",
+      name: "Athang Customer",
+      role: "customer",
+    });
+    expect(ctx.dbUser.email).toBeNull();
+    expect(ctx.dbUser.phone).toBe("9876543210");
+  });
+
+  it("throws 401 when both email and valid Indian phone are missing", async () => {
+    mockGetUserBearer.mockResolvedValue({
+      data: {
+        user: {
+          id: "44444444-4444-4444-8444-444444444444",
+          email: undefined,
+          phone: "+14155552671",
+          user_metadata: {},
+        },
+      },
+      error: null,
+    });
+
+    await expect(
+      requireAuth(
+        new Request("http://localhost:3000/api/me", {
+          headers: { Authorization: "Bearer bad-phone-jwt" },
+        })
+      )
+    ).rejects.toMatchObject({ name: "AuthError", status: 401 });
+  });
+
+  it("returns 409 when a phone-only user's phone collides with an existing account", async () => {
+    mockGetUserBearer.mockResolvedValue({
+      data: {
+        user: {
+          id: "55555555-5555-4555-8555-555555555555",
+          email: undefined,
+          phone: "+919876543210",
+          user_metadata: {},
+        },
+      },
+      error: null,
+    });
+    mockSelectLimit.mockResolvedValueOnce([]);
+
+    await expect(
+      requireAuth(
+        new Request("http://localhost:3000/api/me", {
+          headers: { Authorization: "Bearer conflict-phone-jwt" },
+        })
+      )
+    ).rejects.toMatchObject({ name: "AuthError", status: 409 });
   });
 });

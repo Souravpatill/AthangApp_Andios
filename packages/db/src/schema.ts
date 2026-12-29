@@ -66,7 +66,7 @@ export const users = pgTable(
   "users",
   {
     id: uuid("id").primaryKey(),
-    email: varchar("email", { length: 255 }).notNull().unique(),
+    email: varchar("email", { length: 255 }).unique(),
     phone: varchar("phone", { length: 10 }).unique(),
     name: varchar("name", { length: 120 }).notNull(),
     role: userRoleEnum("role").notNull().default("customer"),

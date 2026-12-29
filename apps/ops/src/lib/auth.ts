@@ -40,6 +40,15 @@ function extractBearerToken(request: Request): string | null {
   return match?.[1]?.trim() || null;
 }
 
+export function normalizeIndianPhone(
+  rawPhone: string | null | undefined
+): string | null {
+  if (!rawPhone) return null;
+  const cleaned = rawPhone.replace(/[\s()-]/g, "").trim();
+  const match = /^(?:\+?91)?([6-9]\d{9})$/.exec(cleaned);
+  return match?.[1] ?? null;
+}
+
 function deriveDisplayName(authUser: SupabaseAuthUser): string {
   const metaName =
     typeof authUser.user_metadata?.full_name === "string"
@@ -52,8 +61,12 @@ function deriveDisplayName(authUser: SupabaseAuthUser): string {
     return metaName.slice(0, 120);
   }
 
-  const emailPrefix = authUser.email?.split("@")[0]?.trim() || "Customer";
-  return emailPrefix.slice(0, 120);
+  const emailPrefix = authUser.email?.split("@")[0]?.trim();
+  if (emailPrefix) {
+    return emailPrefix.slice(0, 120);
+  }
+
+  return "Athang Customer";
 }
 
 /**
@@ -82,31 +95,60 @@ export async function requireAuth(
     authUser = data.user;
   }
 
-  if (!authUser.email) {
-    throw new AuthError(401, "Authenticated account is missing an email");
+  const normalizedEmail = authUser.email?.trim() || null;
+  const normalizedPhone = normalizeIndianPhone(authUser.phone);
+
+  if (!normalizedEmail && !normalizedPhone) {
+    throw new AuthError(
+      401,
+      "Authenticated account is missing an email or mobile number"
+    );
   }
 
-  // Auto-provision the users row on first login; ignore conflict to handle races/email collisions.
+  // Auto-provision the users row on first login; ignore conflict to handle races/collisions.
   await db
     .insert(users)
     .values({
       id: authUser.id,
-      email: authUser.email,
+      email: normalizedEmail,
+      ...(normalizedPhone ? { phone: normalizedPhone } : {}),
       name: deriveDisplayName(authUser),
       role: "customer",
     })
     .onConflictDoNothing();
 
-  const [dbUser] = await db
+  let [dbUser] = await db
     .select()
     .from(users)
     .where(eq(users.id, authUser.id))
     .limit(1);
 
+  // If the account has both email and phone and only the phone collided,
+  // still allow email-keyed auto-provisioning without failing the login.
+  if (!dbUser && normalizedEmail && normalizedPhone) {
+    await db
+      .insert(users)
+      .values({
+        id: authUser.id,
+        email: normalizedEmail,
+        name: deriveDisplayName(authUser),
+        role: "customer",
+      })
+      .onConflictDoNothing();
+
+    [dbUser] = await db
+      .select()
+      .from(users)
+      .where(eq(users.id, authUser.id))
+      .limit(1);
+  }
+
   if (!dbUser) {
     throw new AuthError(
       409,
-      "Account email conflicts with an existing user record"
+      normalizedEmail === null
+        ? "This mobile number is already linked to an existing account. Please sign in with your email or Google account."
+        : "Account email or mobile number conflicts with an existing user record"
     );
   }
 
